@@ -2,6 +2,29 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "my-skills",
   "displayName": "My Skills",
-  "version": "1.0.0",
-  "description": "A collection of AI agent skills for education and programming"
+  "version": "2.0.0",
+  "description": "Agent skills for code review, multi-language test generation, quality gates, Confluence and GitHub Wiki sync, and scientific manuscript auditing.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Review this pull request and summarize actionable feedback before making changes",
+    "Run a project-aware quality gate check on the current workspace changes",
+    "Audit my scientific manuscript for citation order, DOI validity, and formatting"
+  ],
+  "author": {
+    "name": "Maksym Zavalniuk",
+    "url": "https://github.com/mezgoodle"
+  },
+  "homepage": "https://github.com/mezgoodle/skills#readme",
+  "repository": "https://github.com/mezgoodle/skills",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "code-review",
+    "testing",
+    "quality-gate",
+    "documentation",
+    "confluence",
+    "github-wiki",
+    "manuscript-review"
+  ]
 }

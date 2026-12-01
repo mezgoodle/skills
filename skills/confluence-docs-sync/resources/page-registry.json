@@ -1,5 +1,6 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "_template": true,
+  "_note": "Example template only. Replace all PROJECT_* and PAGE_ID_* placeholders with real Atlassian IDs in your project's local configuration. Never store API tokens or credentials in this file.",
   "spaceKey": "PROJECT_SPACE_KEY",
   "spaceId": "PROJECT_SPACE_ID",
   "cloudId": "PROJECT_CLOUD_ID",
@@ -8,52 +9,35 @@
       "pageId": "PAGE_ID_1",
       "title": "Domain Model & Entity Hierarchy",
       "watchPaths": [
-        "backend/src/**/*.schema.ts",
-        "backend/src/**/schemas/**/*.ts",
-        "backend/src/**/dto/**/*.ts",
-        "backend/src/**/interfaces/**/*.ts"
+        "src/**/*.schema.*",
+        "src/**/models/**/*",
+        "src/**/dto/**/*"
       ],
-      "description": "Domain entities, Mongoose/ORM schemas, status workflows, and custom fields."
+      "description": "Domain entities, database schemas, status workflows, and data contracts."
     },
-    "mcpServer": {
+    "apiAndIntegrations": {
       "pageId": "PAGE_ID_2",
-      "title": "Embedded MCP Server Specification",
+      "title": "API & Integration Specification",
       "watchPaths": [
-        "backend/src/mcp/**/*",
-        "backend/src/**/*.tool.ts"
+        "src/**/routes/**/*",
+        "src/**/controllers/**/*",
+        "src/mcp/**/*"
       ],
-      "description": "MCP endpoint configuration, SSE transport, tool definitions, and schemas."
-    },
-    "aiAssistant": {
-      "pageId": "PAGE_ID_3",
-      "title": "AI Assistant & Orchestrator Specification",
-      "watchPaths": [
-        "backend/src/ai/**/*",
-        "frontend/src/components/ai/**/*"
-      ],
-      "description": "Model orchestration, tool execution loop, prompt configs, and chat UI."
-    },
-    "multiViews": {
-      "pageId": "PAGE_ID_4",
-      "title": "Multi-View UI System Specification",
-      "watchPaths": [
-        "frontend/src/components/views/**/*",
-        "frontend/src/pages/**/*"
-      ],
-      "description": "View Toolbar, Table/List View, Kanban Board, Calendar View."
+      "description": "API endpoints, MCP tools, schemas, and integration contracts."
     },
     "projectOverview": {
-      "pageId": "PAGE_ID_5",
+      "pageId": "PAGE_ID_3",
       "title": "Project Overview & Architecture",
       "watchPaths": [
         "package.json",
+        "pyproject.toml",
         "README.md",
         "docker-compose.yml"
       ],
       "description": "High-level architecture, technology stack, and system topology."
     },
     "traceabilityMatrix": {
-      "pageId": "PAGE_ID_6",
+      "pageId": "PAGE_ID_4",
       "title": "Jira Roadmap & Backlog Traceability Matrix",
       "watchPaths": [],
       "description": "Mapping of specifications to Jira Epics, Stories, and Tasks."
