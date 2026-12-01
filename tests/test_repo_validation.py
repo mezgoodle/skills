@@ -143,6 +143,7 @@ class TestSkillsStructure(unittest.TestCase):
                 "generate-tests",
                 "github-review",
                 "manuscript-checker",
+                "pr",
                 "quality-gate",
                 "sync-wiki",
             ],

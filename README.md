@@ -43,6 +43,9 @@ skills/
 │   │   └── tests/
 │   │       ├── test_check_citations.py
 │   │       └── test_verify_refs.py
+│   ├── pr/
+│   │   ├── CREDITS.md
+│   │   └── SKILL.md
 │   ├── quality-gate/
 │   │   └── SKILL.md
 │   └── sync-wiki/
@@ -61,6 +64,7 @@ skills/
 | **`generate-tests`** | Detects project language, framework, and test runner to generate idiomatic unit/integration tests with mocked external I/O. | Project's native test runner | [`skills/generate-tests/`](skills/generate-tests/SKILL.md) |
 | **`github-review`** | Paginates GitHub PR review threads via GraphQL, classifies feedback, verifies suggestions locally, and applies/resolves only with approval. | `gh` CLI (authenticated) or GitHub MCP, `git` | [`skills/github-review/`](skills/github-review/SKILL.md) |
 | **`manuscript-checker`** | Audits English/Ukrainian scientific manuscripts for language, citation order, Crossref DOI/metadata validity, figures/tables/equations, and venue rules. | Python 3.10+, outbound HTTPS to `api.crossref.org` (optional web fallback) | [`skills/manuscript-checker/`](skills/manuscript-checker/SKILL.md) |
+| **`pr`** | Structured template and visual summary guide (diffs, trees, Mermaid, evidence, merge danger/blast radius) for writing concise PR bodies. | None (pure instructions) | [`skills/pr/`](skills/pr/SKILL.md) |
 | **`quality-gate`** | Runs a project-aware verification pass (lint, typecheck, build, tests, diff hygiene) with bounded retries and honest `PASS`/`FAIL`/`SKIPPED`/`NOT RUN` reporting. | `git`, project build/test tools | [`skills/quality-gate/`](skills/quality-gate/SKILL.md) |
 | **`sync-wiki`** | Discovers the actual `<repo>.wiki.git` remote/branch, updates relevant Markdown pages, inspects staged diffs, and awaits confirmation before commit/push. | `git`, GitHub Wiki write access | [`skills/sync-wiki/`](skills/sync-wiki/SKILL.md) |
 

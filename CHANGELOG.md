@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `skills/manuscript-checker/tests/test_verify_refs.py` (with mocked Crossref HTTP requests)
   - `tests/test_repo_validation.py` (plugin manifest, skill frontmatter, relative links, template checks, Python syntax/CLI checks)
 - `CHANGELOG.md` and comprehensive `README.md` with Antigravity CLI, cross-platform compatibility, security rules, and Marketplace Readiness sections.
+- `pr` skill (`skills/pr/SKILL.md` and `skills/pr/CREDITS.md`) for structured PR body authoring (adapted from `mattpocock/skills` with attribution).
 
 ### Changed
 - **`manuscript-checker`**: Removed embedded Python appendices from `SKILL.md`; fixed descending citation range detection (`[5-3]`), duplicate bibliography number detection, numbering gap reporting, and code/array false positives (`arr[1]`); upgraded Crossref verification with safe DOI extraction, full metadata comparison (title, author, year, venue, volume, issue, pages), explicit statuses (`VERIFIED`, `METADATA_MISMATCH`, `DOI_MISMATCH`, `NOT_FOUND`, `UNVERIFIABLE`, `NEEDS_MANUAL_REVIEW`, `NETWORK_ERROR`), 429/timeout retries, and distinction between retractions and corrections; separated formula transcription, numerical consistency, and mathematical proof levels.
