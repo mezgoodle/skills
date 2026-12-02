@@ -32,14 +32,14 @@ Locate the project's page registry (default template: [`resources/page-registry.
 - Inspect the actually available MCP tools in the current session (e.g., search/list tools for Confluence read, Confluence update, and Jira issue lookup) and check their input schemas.
 - Verify the user has an active Atlassian connection (e.g., via a read-only space/page lookup or accessible-resources call). If unavailable or unauthenticated, report the missing integration and stop.
 
-### 3. Detect Changed Components
-1. Inspect local changes without modifying uncommitted work:
+### 3. Detect Changed Components & Jira Transitions
+1. **Codebase-driven route**: Inspect local changes without modifying uncommitted work:
    ```bash
    git status --porcelain
    git diff --name-only HEAD
    ```
-   (Or compare against the base branch for a PR.)
-2. Match changed files against each page's `watchPaths` in the validated registry.
+   (Or compare against the base branch for a PR.) Match changed files against each page's `watchPaths` in the validated registry.
+2. **Jira-driven route** (independent of changed files): When a Jira issue or epic transitions status—even if no repository files changed—use the discovered Jira lookup tool to retrieve the updated issue status/details and select the registry's `traceabilityMatrix` page (or relevant roadmap page).
 3. Identify only the specific Confluence page(s) affected.
 
 ### 4. Fetch Current Page & Version

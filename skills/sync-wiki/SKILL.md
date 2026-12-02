@@ -36,7 +36,10 @@ Synchronize codebase changes with a project's GitHub Wiki repository (`<REPO>.wi
 ### 2. Clone or Update Wiki Working Copy
 Use a clean working directory outside the main repository's tracked tree (e.g., a scratch directory):
 - If not cloned yet: `git clone <wiki_url> <wiki_path>`
-- If already cloned: check `git -C <wiki_path> status --porcelain` to ensure no uncommitted work is overwritten, then `git -C <wiki_path> pull --ff-only origin <default_branch>`.
+- If already cloned:
+  1. Confirm the worktree is clean (`git -C <wiki_path> status --porcelain`); stop if uncommitted changes exist.
+  2. Check out the detected default branch (`git -C <wiki_path> checkout <default_branch>`); stop if it cannot be selected safely.
+  3. Pull latest changes (`git -C <wiki_path> pull --ff-only origin <default_branch>`).
 
 ### 3. Inspect Codebase Changes
 Inspect recent commits and/or working tree changes in the main repository without altering them:
@@ -51,8 +54,9 @@ Update only the relevant Wiki pages (e.g., `Home.md`, `_Sidebar.md`, `Architectu
 
 ### 5. Inspect Diff & Request Approval
 1. Check `git -C <wiki_path> status` and `git -C <wiki_path> diff`.
-2. Present a clear summary of modified/created pages and the proposed commit message to the user.
-3. **Wait for explicit user confirmation** before staging specific files, committing, or pushing:
+2. Also inspect any existing unpublished commits on `<default_branch>` (`git -C <wiki_path> log origin/<default_branch>..HEAD --oneline` and their diff). Never reset or discard existing commits.
+3. Present a clear summary of modified/created pages, any pending unpublished commits (or pause to ask how to proceed), and the proposed commit message to the user.
+4. **Wait for explicit user confirmation** before staging specific files, committing, or pushing:
    ```bash
    git -C <wiki_path> add <file1.md> <file2.md>
    git -C <wiki_path> diff --staged

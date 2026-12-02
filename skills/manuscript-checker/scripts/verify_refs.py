@@ -125,7 +125,7 @@ def fetch_crossref_json(
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 payload = json.load(resp)
-                if not isinstance(payload, dict) or "message" not in payload:
+                if not isinstance(payload, dict) or not isinstance(payload.get("message"), dict):
                     raise CrossrefNetworkError("Unexpected Crossref JSON structure")
                 return payload["message"]
         except urllib.error.HTTPError as exc:
@@ -184,6 +184,7 @@ def _classify_update_notices(work: dict[str, Any], title: str) -> tuple[list[str
                 requires_review = True
             elif any(k in combined for k in ("correct", "errat", "corrigend", "addend", "clarif")):
                 notices.append(f"CORRECTION_OR_UPDATE ({field_name}: {utype or label}){suffix}")
+                requires_review = True
             else:
                 notices.append(f"UPDATE_NOTICE ({field_name}: {utype or label or 'unspecified'}){suffix}")
                 requires_review = True
@@ -191,18 +192,32 @@ def _classify_update_notices(work: dict[str, Any], title: str) -> tuple[list[str
     return notices, requires_review
 
 
-def _compare_metadata(ref: str, work: dict[str, Any]) -> tuple[list[str], float]:
+def _page_range_patterns(page_str: str) -> list[str]:
+    """Return regex patterns matching a full or abbreviated page range (e.g. 101-110 or 101-10)."""
+    norm = re.sub(r"[–—−]", "-", page_str.strip())
+    parts = [p.strip() for p in norm.split("-", 1)]
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return [rf"\b{re.escape(norm)}\b"]
+    start, end = parts
+    end_variants = [re.escape(end)]
+    if start.isdigit() and end.isdigit() and len(start) == len(end):
+        for i in range(1, len(end)):
+            if start[:i] == end[:i]:
+                end_variants.append(re.escape(end[i:]))
+    end_group = "|".join(dict.fromkeys(end_variants))
+    return [rf"\b{re.escape(start)}\s*-\s*(?:{end_group})\b"]
+
+
+def _compare_metadata(ref: str, work: dict[str, Any]) -> tuple[list[str], float, bool]:
     """Compare available Crossref metadata fields against the raw reference string."""
     mismatches: list[str] = []
     ref_norm = normalize_text(ref)
 
     title = (work.get("title") or [""])[0] or ""
     title_norm = normalize_text(title)
-    # Compare title against full ref and a window; substring match handles long ref strings
     title_in_ref = bool(title_norm and title_norm in ref_norm)
     title_sim = 1.0 if title_in_ref else similarity(title, ref)
     if title_norm and not title_in_ref:
-        # Check prefix or sliding window similarity if title is embedded in citation
         words = title_norm.split()
         if len(words) >= 4:
             prefix = " ".join(words[: min(8, len(words))])
@@ -212,12 +227,26 @@ def _compare_metadata(ref: str, work: dict[str, Any]) -> tuple[list[str], float]
             mismatches.append(f'title differs (Crossref: "{title}")')
 
     authors = work.get("author") or []
-    first_author = ""
-    if authors and isinstance(authors[0], dict):
-        first_author = str(authors[0].get("family") or "").strip()
-    if first_author:
+    author_families = [
+        str(a.get("family") or "").strip()
+        for a in authors
+        if isinstance(a, dict) and str(a.get("family") or "").strip()
+    ]
+    authors_incomplete = False
+    if not author_families:
+        authors_incomplete = True
+    else:
+        first_author = author_families[0]
         if normalize_text(first_author) not in ref_norm:
             mismatches.append(f'first author "{first_author}" not found in reference')
+        has_et_al = bool(re.search(r"\b(?:et\s+al\.?|та\s+ін\.?|і\s+др\.?)", ref, re.IGNORECASE))
+        if len(author_families) > 1:
+            if has_et_al:
+                authors_incomplete = True
+            else:
+                for coauthor in author_families[1:]:
+                    if normalize_text(coauthor) not in ref_norm:
+                        mismatches.append(f'co-author "{coauthor}" not found in reference')
 
     ref_no_doi_url = URL_RE.sub(" ", DOI_RE.sub(" ", ref))
 
@@ -234,22 +263,45 @@ def _compare_metadata(ref: str, work: dict[str, Any]) -> tuple[list[str], float]
         if not has_venue and len(v_tokens) > 0:
             mismatches.append(f'venue "{venue}" not matched in reference')
 
+    # Field-scoped volume & issue extraction
+    vol_pattern = r"(?:\bvol\.?\s*|\bvolume\s+|\bтом\s+|\bт\.?\s*)([A-Za-z0-9]+)"
+    iss_pattern = r"(?:\bno\.?\s*|\bissue\s+|\biss\.?\s*|№\s*|\bвип\.?\s*)([A-Za-z0-9\-]+)"
+    compact_vi = re.findall(r"\b(\d+)\s*\(\s*([A-Za-z0-9\-]+)\s*\)", ref_no_doi_url)
+
+    extracted_vols = re.findall(vol_pattern, ref_no_doi_url, re.IGNORECASE) + [v for v, _ in compact_vi]
+    extracted_issues = re.findall(iss_pattern, ref_no_doi_url, re.IGNORECASE) + [i for _, i in compact_vi]
+
     volume = work.get("volume")
-    if volume and not re.search(rf"\b{re.escape(str(volume))}\b", ref_no_doi_url):
-        mismatches.append(f"volume {volume} not found in reference")
+    if volume:
+        vol_str = str(volume)
+        if extracted_vols:
+            if vol_str not in extracted_vols:
+                mismatches.append(f"volume {volume} does not match extracted volume(s) {extracted_vols}")
+        else:
+            ref_without_issues = re.sub(iss_pattern, " ", ref_no_doi_url, flags=re.IGNORECASE)
+            if not re.search(rf"\b{re.escape(vol_str)}\b", ref_without_issues):
+                mismatches.append(f"volume {volume} not found in reference")
 
     issue = work.get("issue")
-    if issue and not re.search(rf"\b{re.escape(str(issue))}\b", ref_no_doi_url):
-        mismatches.append(f"issue {issue} not found in reference")
+    if issue:
+        iss_str = str(issue)
+        if extracted_issues:
+            if iss_str not in extracted_issues:
+                mismatches.append(f"issue {issue} does not match extracted issue(s) {extracted_issues}")
+        else:
+            ref_without_vols = re.sub(vol_pattern, " ", ref_no_doi_url, flags=re.IGNORECASE)
+            if not re.search(rf"\b{re.escape(iss_str)}\b", ref_without_vols):
+                mismatches.append(f"issue {issue} not found in reference")
 
     pages = work.get("page") or work.get("article-number")
     if pages:
         page_str = str(pages)
-        start_page = re.split(r"[-–—]", page_str)[0].strip()
-        if start_page and not re.search(rf"\b{re.escape(start_page)}\b", ref_no_doi_url):
+        ref_pages_norm = re.sub(r"[–—−]", "-", ref_no_doi_url)
+        patterns = _page_range_patterns(page_str)
+        if not any(re.search(pat, ref_pages_norm) for pat in patterns):
             mismatches.append(f"pages/article '{page_str}' not found in reference")
 
-    return mismatches, (1.0 if title_in_ref else title_sim)
+    return mismatches, (1.0 if title_in_ref else title_sim), authors_incomplete
 
 
 def verify_reference(
@@ -285,7 +337,7 @@ def verify_reference(
                 )
             if items:
                 best = items[0]
-                mismatches, title_score = _compare_metadata(ref, best)
+                mismatches, title_score, _ = _compare_metadata(ref, best)
                 if title_score >= 0.55 and len(mismatches) <= 2:
                     return VerificationResult(
                         index=index,
@@ -368,8 +420,10 @@ def verify_reference(
     pages = work.get("page") or work.get("article-number")
     matched_doi = work.get("DOI")
 
-    mismatches, title_score = _compare_metadata(ref, work)
+    mismatches, title_score, authors_incomplete = _compare_metadata(ref, work)
     notices, notice_requires_review = _classify_update_notices(work, title)
+    if authors_incomplete:
+        notices.append("Author list comparison incomplete (missing Crossref authors or 'et al.'); verify authors manually")
 
     if source == "doi":
         # Check if DOI resolves to a completely different work
@@ -377,7 +431,7 @@ def verify_reference(
         has_author_mismatch = any(m.startswith("first author") for m in mismatches)
         if has_title_mismatch and has_author_mismatch:
             status = STATUS_DOI_MISMATCH
-        elif notice_requires_review:
+        elif notice_requires_review or (authors_incomplete and not mismatches):
             status = STATUS_NEEDS_MANUAL_REVIEW
         elif mismatches:
             status = STATUS_METADATA_MISMATCH

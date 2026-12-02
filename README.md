@@ -109,10 +109,17 @@ Or copy/symlink the repository into:
 - Workspace scope: `<workspace-root>/.agents/plugins/my-skills/`
 - Global scope: `~/.gemini/config/plugins/my-skills/`
 
-**As standalone Agent Skills (Antigravity App / CLI / IDE / Gemini CLI):**
-Copy individual folders from `skills/<skill-name>/` into:
-- Workspace scope: `<workspace-root>/.agents/skills/<skill-name>/` (or `.gemini/skills/<skill-name>/` for Gemini CLI)
-- Global scope: `~/.gemini/config/skills/<skill-name>/` (or `~/.agents/skills/<skill-name>/`)
+**As standalone Agent Skills (by client):**
+Copy individual folders from `skills/<skill-name>/` into the client-specific skill directory:
+- **Google Antigravity (App, CLI, IDE)**:
+  - Workspace scope: `<workspace-root>/.agents/skills/<skill-name>/`
+  - Global scope: `~/.gemini/config/skills/<skill-name>/`
+- **Gemini CLI**:
+  - Workspace scope: `<workspace-root>/.gemini/skills/<skill-name>/` or `<workspace-root>/.agents/skills/<skill-name>/`
+  - Global scope: `~/.gemini/skills/<skill-name>/` or `~/.agents/skills/<skill-name>/`
+- **Claude Code**:
+  - Project scope: `<workspace-root>/.claude/skills/<skill-name>/`
+  - Personal scope: `~/.claude/skills/<skill-name>/`
 
 ---
 
@@ -138,7 +145,7 @@ This plugin follows Semantic Versioning (`MAJOR.MINOR.PATCH`) in [`plugin.json`]
 ## Cross-Platform Compatibility & Limitations
 
 - **Google Antigravity (App, CLI, IDE)**: Primary distribution target via `plugin.json` and `skills/`.
-- **Gemini CLI & Claude Code**: Individual `skills/<name>/` folders follow the open Agent Skills `SKILL.md` standard and can be copied into `.agents/skills/` or `.gemini/skills/`.
+- **Gemini CLI & Claude Code**: Individual `skills/<name>/` folders follow the open Agent Skills `SKILL.md` standard and can be copied into each client's own skill directory (`.gemini/skills/` or `.agents/skills/` for Gemini CLI; `.claude/skills/` or `~/.claude/skills/` for Claude Code).
 - **Integration-dependent skills**:
   - `confluence-docs-sync` cannot run without an active Atlassian MCP server and a user-populated page registry.
   - `github-review` requires `gh` CLI or GitHub MCP.

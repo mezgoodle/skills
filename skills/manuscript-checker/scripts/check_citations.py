@@ -206,10 +206,16 @@ def analyze_manuscript(text: str, style: str = "appearance") -> dict:
         )
 
     if listed:
-        expected_range = set(range(1, max(listed) + 1))
-        missing_nums = sorted(expected_range - listed)
-        if missing_nums:
-            missing_str = ", ".join(f"[{m}]" for m in missing_nums)
+        sorted_listed = sorted(listed)
+        gap_parts: list[str] = []
+        prev = 0
+        for n in sorted_listed:
+            if n > prev + 1:
+                lo, hi = prev + 1, n - 1
+                gap_parts.append(f"[{lo}]" if lo == hi else f"[{lo}]-[{hi}]")
+            prev = n
+        if gap_parts:
+            missing_str = ", ".join(gap_parts)
             issues.append(
                 Issue(
                     severity="MAJOR",
@@ -238,7 +244,12 @@ def analyze_manuscript(text: str, style: str = "appearance") -> dict:
             expected = max(expected, n + 1)
     elif style == "alpha":
         def sort_key(s: str) -> str:
-            s_norm = unicodedata.normalize("NFKD", s)
+            # Strip leading author initials (e.g., "Z. Adams" or "J. R. Smith") so
+            # both initials-first and surname-first entries sort by surname.
+            without_initials = re.sub(
+                r"^(?:[A-Za-zА-Яа-яІіЇїЄєҐґ]{1,2}\.\s*)+", "", s.strip()
+            )
+            s_norm = unicodedata.normalize("NFKD", without_initials or s)
             return re.sub(r"[^\w ]", "", s_norm).lower()
 
         sorted_nums = sorted(entries)

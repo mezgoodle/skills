@@ -21,12 +21,12 @@ Run a project-aware verification pass tailored to the repository's actual langua
 
 ## 1. Inspect Repository Structure & Changes
 
-1. Detect modified files without altering the working tree:
+1. Detect **all** modified and untracked files without altering the working tree—combine committed branch changes relative to the base branch with uncommitted/untracked working-tree changes:
    ```bash
    git status --porcelain
    git diff --name-only HEAD
+   git diff --name-only <base-branch>...HEAD
    ```
-   (If all changes are committed on a feature branch, compare against the base branch.)
 2. Identify languages, frameworks, workspaces, and package managers from root and workspace manifests:
    - **Node / JS / TS**: `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`, `tsconfig.json` (`npm`, `pnpm`, `yarn`, `bun`).
    - **Python**: `pyproject.toml`, `setup.cfg`, `requirements*.txt`, `uv.lock`, `poetry.lock` (`pytest`, `unittest`, `ruff`, `mypy`, `pyright`).
@@ -46,7 +46,7 @@ Inspect the project's actual configuration (`scripts` in `package.json`, `Makefi
 
 ## 3. Diff & Code Quality Audit
 
-Review `git diff HEAD` for issues appropriate to the detected stack:
+Review the full change scope—both the base-relative diff (`git diff <base-branch>...HEAD`), any uncommitted diff (`git diff HEAD`), and untracked files listed by `git status --porcelain`—for issues appropriate to the detected stack:
 - **Type safety & static checks**: Unjustified type suppressions (`@ts-ignore`, `# type: ignore`, `as any`) where the project forbids them.
 - **Security**: Hardcoded secrets, tokens, unsafe command execution, or unvalidated untrusted input.
 - **Hygiene**: Leftover debug prints, temporary files, or unintended edits to unrelated files/docstrings.

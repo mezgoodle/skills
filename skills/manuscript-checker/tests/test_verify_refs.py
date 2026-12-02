@@ -107,8 +107,9 @@ class TestVerifyRefs(unittest.TestCase):
             "doi: 10.1109/TIM.2023.1234567."
         )
         res_corr = vr.verify_reference(1, ref, fetcher=lambda _url: corrected)
-        self.assertEqual(res_corr.status, vr.STATUS_VERIFIED)
+        self.assertEqual(res_corr.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
         self.assertTrue(any("CORRECTION_OR_UPDATE" in n for n in res_corr.notices))
+        self.assertFalse(any("RETRACTION" in n for n in res_corr.notices))
 
         retracted = dict(SAMPLE_WORK)
         retracted["updated-by"] = [{"type": "retraction", "DOI": "10.1109/TIM.2024.888"}]
@@ -116,12 +117,63 @@ class TestVerifyRefs(unittest.TestCase):
         self.assertEqual(res_ret.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
         self.assertTrue(any("RETRACTION" in n for n in res_ret.notices))
 
+    def test_coauthor_volume_issue_and_page_range_checks(self) -> None:
+        multi_author = dict(SAMPLE_WORK)
+        multi_author["author"] = [{"family": "Smith"}, {"family": "Doe"}]
+        ref_wrong_coauthor = (
+            "J. Smith and A. Roe, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 72, no. 4, pp. 101-110, 2023, "
+            "doi: 10.1109/TIM.2023.1234567."
+        )
+        res_ca = vr.verify_reference(1, ref_wrong_coauthor, fetcher=lambda _url: multi_author)
+        self.assertEqual(res_ca.status, vr.STATUS_METADATA_MISMATCH)
+        self.assertTrue(any('co-author "Doe"' in m for m in res_ca.mismatches))
+
+        ref_swapped_vi = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 4, no. 72, pp. 101-110, 2023, "
+            "doi: 10.1109/TIM.2023.1234567."
+        )
+        res_vi = vr.verify_reference(1, ref_swapped_vi, fetcher=lambda _url: SAMPLE_WORK)
+        self.assertEqual(res_vi.status, vr.STATUS_METADATA_MISMATCH)
+
+        ref_bad_end_page = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 72, no. 4, pp. 101-999, 2023, "
+            "doi: 10.1109/TIM.2023.1234567."
+        )
+        res_pg = vr.verify_reference(1, ref_bad_end_page, fetcher=lambda _url: SAMPLE_WORK)
+        self.assertEqual(res_pg.status, vr.STATUS_METADATA_MISMATCH)
+
+        ref_abbr_page = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 72, no. 4, pp. 101-10, 2023, "
+            "doi: 10.1109/TIM.2023.1234567."
+        )
+        res_abbr = vr.verify_reference(1, ref_abbr_page, fetcher=lambda _url: SAMPLE_WORK)
+        self.assertEqual(res_abbr.status, vr.STATUS_VERIFIED)
+
     def test_network_error_and_rate_limit_retry(self) -> None:
         def failing_fetcher(_url: str) -> dict:
             raise vr.CrossrefNetworkError("TimeoutError: timed out")
 
         res = vr.verify_reference(1, "J. Smith, Title, 2023, doi: 10.1109/TIM.2023.1234567", fetcher=failing_fetcher)
         self.assertEqual(res.status, vr.STATUS_NETWORK_ERROR)
+
+        # Non-dict message in Crossref payload must raise CrossrefNetworkError
+        class BadMsgResp:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps({"message": ["bad"]}).encode("utf-8")
+
+        with patch("urllib.request.urlopen", return_value=BadMsgResp()):
+            with self.assertRaises(vr.CrossrefNetworkError):
+                vr.fetch_crossref_json("https://api.crossref.org/works/x", max_retries=0)
 
         # Test HTTP 429 retry logic in fetch_crossref_json using mocked urlopen
         calls = {"n": 0}

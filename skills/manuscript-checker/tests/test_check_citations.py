@@ -89,6 +89,25 @@ class TestCheckCitations(unittest.TestCase):
         res_bad = cc.analyze_manuscript(bad_alpha, style="alpha")
         self.assertIn("ALPHA_ORDER", [i["code"] for i in res_bad["issues"]])
 
+        initials_alpha = (
+            "Body cites [1] and [2].\n\n"
+            "References\n"
+            "[1] Z. Adams. 2020.\n"
+            "[2] A. Brown. 2021.\n"
+        )
+        res_initials = cc.analyze_manuscript(initials_alpha, style="alpha")
+        self.assertEqual(res_initials["issues"], [])
+
+    def test_large_gap_compact_range(self) -> None:
+        text = (
+            "Body cites [1000000000].\n\n"
+            "References\n"
+            "[1000000000] Huge label.\n"
+        )
+        res = cc.analyze_manuscript(text, style="appearance")
+        gap_issue = next(i for i in res["issues"] if i["code"] == "NUMBERING_GAP")
+        self.assertIn("[1]-[999999999]", gap_issue["message"])
+
     def test_missing_heading_raises(self) -> None:
         with self.assertRaises(ValueError):
             cc.analyze_manuscript("No references section here [1].")
