@@ -1,122 +1,77 @@
 ---
 name: quality-gate
 description: >-
-  Run an exhaustive automated quality audit and verification pass after completing features, bugfixes,
-  or refactoring. Verifies linting, build/typecheck, test suites, and coding standards compliance.
+  Run a project-aware quality audit and verification pass (linting, typechecking, build, tests,
+  and diff review) after completing features, bugfixes, or refactoring. Use before declaring work
+  complete or opening a pull request.
+license: MIT
+compatibility: >-
+  Cross-platform across Agent Skills environments. Requires git and the project's native build,
+  lint, and test tools in the shell.
 ---
 
-# Quality Gate & Post-Implementation Verification Skill
+# Quality Gate & Post-Implementation Verification
 
-This skill is designed to run an exhaustive automated audit and verification pass after any feature, bugfix, or refactoring task is completed, ensuring zero regressions and strict compliance with repository standards.
+Run a project-aware verification pass tailored to the repository's actual languages, frameworks, package managers, and tooling.
 
-## When to Run
+> **Integrity & Approval Rules**:
+> - Never invent or prepopulate passing results. Every `PASS` status must correspond to a command actually executed with exit code 0 in this session.
+> - Ask for user approval before modifying files if automated repair was not explicitly requested.
+> - Preserve existing uncommitted user work.
 
-- Automatically before declaring any implementation complete.
-- When explicitly invoked via `/quality-gate` or `/verify`.
-- Before opening a Pull Request or pushing commits.
+## 1. Inspect Repository Structure & Changes
 
----
-
-## 🔍 Step 1: Detect Scope of Changes
-
-Run `git status --porcelain` and `git diff --name-only HEAD` (or compare against base branch) to identify affected workspaces:
-
-- If files in `backend/` were touched: Mark **Backend Verification** as REQUIRED.
-- If files in `frontend/` were touched: Mark **Frontend Verification** as REQUIRED.
-- If neither: Report no code changes detected and exit.
-
----
-
-## ⚙️ Step 2: Deterministic Mechanical Gates
-
-Execute the corresponding commands in the affected directories. **ALL checks must exit with code 0.**
-
-### If Backend Touched:
-
-1. **Linting**:
+1. Detect **all** modified and untracked files without altering the working tree—combine committed branch changes relative to the base branch with uncommitted/untracked working-tree changes:
    ```bash
-   cd backend && npm run lint:check
+   git status --porcelain
+   git diff --name-only HEAD
+   git diff --name-only <base-branch>...HEAD
    ```
-2. **Build / Typecheck**:
-   ```bash
-   cd backend && npm run build
-   ```
-3. **Tests**:
-   ```bash
-   cd backend && npm test
-   ```
+2. Identify languages, frameworks, workspaces, and package managers from root and workspace manifests:
+   - **Node / JS / TS**: `package.json`, `pnpm-workspace.yaml`, `turbo.json`, `nx.json`, `tsconfig.json` (`npm`, `pnpm`, `yarn`, `bun`).
+   - **Python**: `pyproject.toml`, `setup.cfg`, `requirements*.txt`, `uv.lock`, `poetry.lock` (`pytest`, `unittest`, `ruff`, `mypy`, `pyright`).
+   - **Go**: `go.mod` (`go test`, `go vet`, `golangci-lint`).
+   - **Rust**: `Cargo.toml` (`cargo check`, `cargo test`, `cargo clippy`).
+   - **Java / Kotlin / .NET**: `pom.xml`, `build.gradle*`, `*.sln`, `*.csproj`.
 
-### If Frontend Touched:
+## 2. Select & Run Relevant Checks
 
-1. **Linting**:
-   ```bash
-   cd frontend && npm run lint
-   ```
-2. **Build / Typecheck**:
-   ```bash
-   cd frontend && npm run build
-   ```
-3. **Tests**:
-   ```bash
-   cd frontend && npm test
-   ```
+Inspect the project's actual configuration (`scripts` in `package.json`, `Makefile`, CI workflows, `pyproject.toml`) to identify available **lint**, **typecheck**, **build**, and **test** commands. Run only checks relevant to the touched files/workspaces and capture real stdout/stderr and exit codes.
 
-> ⚠️ **Self-Correction Rule**: If any check fails, do NOT report failure immediately. Read the stack trace, fix the root cause in the affected file(s), and re-run Step 2 until all commands succeed.
+### Bounded Self-Correction Policy
+- If a check fails and the user authorized fixes, limit repair attempts to **at most 2–3 iterations**.
+- Do **not** modify unrelated code or make broad architectural changes merely to silence a check.
+- Distinguish **pre-existing failures** (present on the base branch/unrelated files) from **regressions** introduced by the current changes.
+- If a failure persists after the retry limit, or if repair was not authorized, stop and report the exact failure output.
 
----
+## 3. Diff & Code Quality Audit
 
-## 🧠 Step 3: Heuristic & Architectural Audit
+Review the full change scope—both the base-relative diff (`git diff <base-branch>...HEAD`), any uncommitted diff (`git diff HEAD`), and untracked files listed by `git status --porcelain`—for issues appropriate to the detected stack:
+- **Type safety & static checks**: Unjustified type suppressions (`@ts-ignore`, `# type: ignore`, `as any`) where the project forbids them.
+- **Security**: Hardcoded secrets, tokens, unsafe command execution, or unvalidated untrusted input.
+- **Hygiene**: Leftover debug prints, temporary files, or unintended edits to unrelated files/docstrings.
 
-Inspect `git diff HEAD` against repository guidelines and best practices:
+## 4. Verification Report Template
 
-### 1. Anti-Cheat & Type Safety Audit
-
-- [ ] Ensure NO occurrences of `@ts-ignore`, `@ts-nocheck`, or `as any`.
-- [ ] Ensure all new methods, DTOs, and functions have explicit TypeScript types.
-
-### 2. Backend Pattern Audit (NestJS / MongoDB)
-
-- [ ] No business logic inside controllers (controllers only delegate to services).
-- [ ] Incoming payloads use decorated class-validator DTOs.
-- [ ] No raw password hashes returned in responses; Mongoose queries use `.lean()` where applicable.
-
-### 3. Frontend Pattern Audit (Nuxt / SSR)
-
-- [ ] No browser-only globals (`window`, `localStorage`, `document`) accessed directly outside `onMounted()`.
-- [ ] Auth tokens are managed strictly via SSR-safe storage (e.g. Nuxt `useCookie`, never raw `localStorage`).
-- [ ] API calls route through centralized composables/clients (avoid raw fetch/axios duplicates).
-
-### 4. Git & Conventions Check
-
-- [ ] Current git branch follows project convention (e.g., ticket prefix).
-- [ ] Commit messages follow conventional commits or repository standards.
-- [ ] All code, comments, and strings are strictly in English.
-
----
-
-## 📋 Step 4: Verification Output Report
-
-Produce a concise verification summary in the following markdown format:
+Use explicit statuses (`PASS`, `FAIL`, `SKIPPED`, `NOT RUN`) and **never** prepopulate `[x]` checkboxes:
 
 ```markdown
-### 🛡️ Quality Gate Verification Report
+### Quality Gate Verification Report
 
-- **Target Ticket / Scope**: [Ticket ID or Scope]
-- **Workspaces Audited**: [Backend | Frontend | Both]
+- **Scope**: <files/workspaces inspected>
+- **Detected Stack**: <languages, frameworks, package manager>
 
-#### 1. Deterministic Checks
+#### 1. Mechanical Checks
 
-- [x] Linting: Passed (0 errors, 0 warnings)
-- [x] Build: Passed (compiled cleanly)
-- [x] Unit Tests: Passed (all suites green)
+| Check | Command | Status | Notes / Output Summary |
+|---|---|---|---|
+| Linting | `<cmd>` | PASS / FAIL / SKIPPED / NOT RUN | |
+| Typecheck | `<cmd>` | PASS / FAIL / SKIPPED / NOT RUN | |
+| Build | `<cmd>` | PASS / FAIL / SKIPPED / NOT RUN | |
+| Tests | `<cmd>` | PASS / FAIL / SKIPPED / NOT RUN | |
 
-#### 2. Architecture & Code Smells
-
-- [x] Strict Typing: No `any` or `@ts-ignore` found.
-- [x] SSR / Security Compliance: Verified.
-- [x] Language Policy: 100% English.
-
-#### 3. Recommended Commit Message
-
-`<type>(<scope>): <description>`
+#### 2. Diff & Hygiene Audit
+- **Regressions vs. Pre-existing Failures**: <details>
+- **Security & Secret Scan**: <PASS / FAIL / NOT RUN>
+- **Unrelated Changes / Debug Artifacts**: <details>
 ```

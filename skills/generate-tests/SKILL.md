@@ -1,52 +1,63 @@
 ---
 name: generate-tests
-description: Generate unit and integration tests for backend services, APIs, and business logic adhering to pytest best practices and mocking conventions.
+description: >-
+  Generate unit and integration tests for any programming language and framework by detecting
+  project structure, test runner configuration, and naming conventions. Use when adding tests for
+  new features, bugfixes, services, APIs, or modules.
+license: MIT
+compatibility: >-
+  Cross-platform across Agent Skills environments. Requires local filesystem access and the
+  project's existing test runner in the shell.
 ---
 
 # Generate Tests
 
-A standardized procedure for generating unit and integration tests for backend services, API endpoints, and utility functions following industry-standard `pytest` and async testing practices.
+Generate idiomatic unit and integration tests tailored to the target repository's actual language, framework, test runner, and conventions.
 
-## Guidelines & Principles
+> **Approval rule**: Do not install new test dependencies or modify package/build configuration (`package.json`, `pyproject.toml`, `pom.xml`, `*.csproj`, etc.) without explicit user approval.
 
-- **Test-Driven Coverage:** Every new feature, endpoint, or service method must be accompanied by unit/integration tests.
-- **Convention & Structure:**
-  - Mirror source layout into the `tests/` directory:
-    - Service: `app/services/<service_name>.py` -> `tests/services/test_<service_name>.py`
-    - API Endpoint: `app/api/v1/endpoints/<router_name>.py` -> `tests/api/v1/test_<router_name>.py`
-- **Naming Conventions:**
-  - Test files: `test_<module_name>.py`
-  - Test functions: `test_<function_or_method>_<scenario>_<expected_result>` (e.g., `test_get_item_success`, `test_create_user_duplicate_email_raises_conflict`).
-- **Path Coverage:**
-  - **Happy Path:** Expected successful execution (e.g. 200 OK, return value, expected side-effects).
-  - **Edge Cases & Errors:** Negative inputs, validation errors, not found cases (404), unauthenticated/unauthorized access (401/403), or unexpected server errors.
+## Step-by-Step Workflow
 
----
+### 1. Identify Language and Framework
+Inspect repository root manifests and source files to determine:
+- **Language(s)**: Python, TypeScript/JavaScript, Go, Rust, Java/Kotlin, C#, etc.
+- **Runtime / Framework**: e.g., FastAPI/Django, Express/NestJS/Next.js/React, Spring Boot, ASP.NET Core, Gin, Axum.
 
-## Mocking & Isolation
+### 2. Inspect Project Structure & Test Configuration
+Locate existing test files and configuration before writing anything:
+- **Python**: `pyproject.toml`, `pytest.ini`, `setup.cfg`, `tests/` (`pytest` or `unittest`).
+- **JS/TS**: `package.json`, `vitest.config.*`, `jest.config.*`, `playwright.config.*`, `*.test.*` / `*.spec.*` or `__tests__/`.
+- **Java / Kotlin**: `pom.xml`, `build.gradle*`, `src/test/`.
+- **C# / .NET**: `*.csproj`, `*.Tests/` (xUnit, NUnit, MSTest).
+- **Go**: `go.mod`, `*_test.go`.
+- **Rust**: `Cargo.toml`, `#[cfg(test)]` or `tests/`.
 
-1. **External APIs & I/O:**
-   - Always mock external network calls (third-party APIs, HTTP clients, cloud services, LLM providers) using `unittest.mock.AsyncMock`, `unittest.mock.patch`, or `pytest-mock` fixtures.
-   - Never perform unmocked network calls against external live endpoints during unit test execution.
-2. **Database Sessions:**
-   - Use dedicated transactional test session fixtures (e.g. `db_session`) to ensure rollback or isolated in-memory/test DB state across test runs.
-3. **Async Support:**
-   - Explicitly annotate asynchronous test functions with `@pytest.mark.asyncio` (or configure `asyncio_mode = "auto"` via `pytest.ini` / `pyproject.toml`).
+If no test framework is configured, report this to the user and ask before adding one (or use the language's built-in standard library runner such as `unittest` or `go test`).
 
----
+### 3. Follow Existing Conventions
+Mirror the repository's existing patterns:
+- File placement (co-located `*.spec.ts` vs. mirrored `tests/` directory).
+- Naming conventions for test files, test suites, and test functions.
+- Existing shared fixtures, factories, test helpers, and assertion libraries.
+- Use only dependencies already declared in the project.
 
-## Step-by-Step Procedure
+### 4. Design Test Cases & Isolation
+Cover both:
+- **Happy path**: Expected outputs, state transitions, and return values.
+- **Edge cases & errors**: Invalid inputs, boundary values, missing records, auth/permission failures, and exception paths.
 
-1. **Analyze Target Code:**
-   - Identify inputs, outputs, exceptions raised, dependencies, and external services used.
-2. **Setup Fixtures:**
-   - Determine reusable fixtures required (mock clients, dummy models, auth headers, database session).
-3. **Implement Test Cases:**
-   - Write clear Arrange-Act-Assert (AAA) blocks.
-   - Assert status codes, response schemas, database state, and mock invocation counts (`mock.assert_awaited_once_with(...)`).
-4. **Run Verification:**
-   - Execute test suite locally:
-     ```bash
-     pytest tests/path/to/test_target.py -v
-     ```
-   - Check test coverage and ensure zero failures or warnings.
+Isolate external dependencies:
+- **Network & third-party APIs**: Always mock HTTP clients, SDKs, and external services using the project's existing mocking tools (`unittest.mock`, `vi.mock`, `jest.mock`, Mockito, Moq, interface stubs). Never make live network calls in unit tests.
+- **Databases & filesystems**: Use existing transactional test fixtures, in-memory/test databases, temporary directories, or repository mocks.
+
+### 5. Run Only Relevant Checks
+Execute the targeted test command for the newly created or modified test file(s) rather than unrelated suites:
+- Python: `pytest path/to/test_file.py -v` or `python3 -m unittest path/to/test_file.py`
+- Node/TS: `npx vitest run path/to/file.test.ts` or `npx jest path/to/file.test.ts`
+- Go: `go test ./path/to/pkg -run TestName -v`
+- Rust: `cargo test test_name`
+- .NET / Java: `dotnet test --filter ...` / `mvn test -Dtest=...`
+
+## Error Handling & Limitations
+- If tests fail due to a bug in the production code under test, report the failure clearly instead of weakening assertions.
+- If a target module relies on untestable global state or missing abstractions, document the limitation and ask before refactoring production code.

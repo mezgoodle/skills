@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="My Skills toolkit logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="100%" stop-color="#0F4C5C" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#34D399" />
+    </linearGradient>
+  </defs>
+  <!-- ~10% transparent padding: artwork inside [12, 116] -->
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="url(#bgGrad)" stroke="#64748B" stroke-width="2" />
+  <!-- Left code bracket -->
+  <path d="M46 44 L30 64 L46 84" fill="none" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Right code bracket -->
+  <path d="M82 44 L98 64 L82 84" fill="none" stroke="#F8FAFC" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Central modular skill diamond / node -->
+  <polygon points="64,38 76,64 64,90 52,64" fill="url(#accentGrad)" />
+  <circle cx="64" cy="64" r="5" fill="#0F172A" />
+</svg>
