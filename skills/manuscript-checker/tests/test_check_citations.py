@@ -112,6 +112,23 @@ class TestCheckCitations(unittest.TestCase):
         with self.assertRaises(ValueError):
             cc.analyze_manuscript("No references section here [1].")
 
+    def test_malformed_numeric_citations_reported_without_array_false_positives(self) -> None:
+        text = (
+            "Text has malformed [1,,2], [1-], and [3;], plus valid [4].\n"
+            "Code array indexing arr[1] and data[99] and separator [---] must be ignored.\n\n"
+            "References\n"
+            "[1] A.\n[2] B.\n[3] C.\n[4] D.\n"
+        )
+        res = cc.analyze_manuscript(text, style="appearance")
+        malformed = [i for i in res["issues"] if i["code"] == "MALFORMED_CITATION"]
+        self.assertEqual(len(malformed), 3)
+        messages = " ".join(i["message"] for i in malformed)
+        self.assertIn("[1,,2]", messages)
+        self.assertIn("[1-]", messages)
+        self.assertIn("[3;]", messages)
+        # Valid numbers from [1,,2], [3;], and [4] are still tracked
+        self.assertEqual(res["cited_count"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

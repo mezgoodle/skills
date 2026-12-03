@@ -91,7 +91,7 @@ skills/
 
 ### Via Antigravity CLI
 
-Validate, install from GitHub, and verify installation using the [Antigravity Plugin CLI](https://antigravity.google/docs/plugins?tab=cli):
+Validate, install from GitHub, and verify installation using the [Antigravity Plugin CLI](https://antigravity.google/docs/cli/plugins/):
 
 ```bash
 agy plugin validate --strict .
@@ -129,6 +129,7 @@ Copy individual folders from `skills/<skill-name>/` into the client-specific ski
 - **Explicit slash commands** (Antigravity App & CLI):
   - `/manuscript-checker` — *"Audit `paper.docx` against IEEE rules and verify all DOIs."*
   - `/github-review` — *"Inspect unresolved review threads on PR #42 and classify actionable items."*
+  - `/pr` — *"Draft a concise PR description with summary diagram, test evidence, and merge-danger analysis."*
   - `/quality-gate` — *"Run a quality gate check on my current branch changes."*
   - `/generate-tests` — *"Generate unit tests for `src/services/auth.ts` following existing Vitest conventions."*
   - `/confluence-docs-sync` — *"Preview Confluence updates needed for recent schema changes."*
@@ -158,18 +159,19 @@ This plugin follows Semantic Versioning (`MAJOR.MINOR.PATCH`) in [`plugin.json`]
 
 Status against the [Antigravity Build Plugins & Marketplace](https://antigravity.google/docs/build-plugins) guidelines:
 
-- **Satisfied**:
-  - Valid `plugin.json` conforming to `https://antigravity.google/schemas/v1/plugin.json` (`name`, `displayName`, `version`, `description`, `logo`, `suggestedPrompts`, `author`, `homepage`, `repository`, `license`, `keywords`).
-  - Original 128x128 square SVG logo (`assets/logo.svg`) legible on light and dark themes.
-  - Complete `README.md`, `LICENSE`, `CHANGELOG.md`, and valid `SKILL.md` frontmatter across all six skills.
-  - Executable permissions (`0755`) on bundled Python scripts.
-- **Not yet verified / External**:
-  - `agy plugin validate --strict .` could **not** be executed in this build environment because the `agy` CLI is not installed here. Run `agy plugin validate --strict .` locally before submission.
-  - Live Atlassian MCP (`confluence-docs-sync`), live GitHub PR/Wiki mutations (`github-review`, `sync-wiki`), and live Crossref API calls (`verify_refs.py`) require external credentials or network testing outside offline unit tests.
-- **Submission Steps**:
-  1. Run `agy plugin validate --strict .` locally and resolve any warnings or errors.
-  2. Test local installation via `agy plugin install .` and `agy plugin list --json`.
-  3. Follow the partner submission process documented in [Google Antigravity Build Plugins](https://antigravity.google/docs/build-plugins).
+- **Verified**:
+  - `plugin.json` manifest structure and required fields (`name`, `displayName`, `version`, `description`, `logo`, `suggestedPrompts`, `author`, `homepage`, `repository`, `license`, `keywords`, `$schema`).
+  - Original 128x128 square SVG logo ([`assets/logo.svg`](assets/logo.svg)) designed for light and dark themes.
+  - Repository documentation and legal files: [`README.md`](README.md), [`LICENSE`](LICENSE), [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), and [`CHANGELOG.md`](CHANGELOG.md).
+  - Valid `SKILL.md` frontmatter, directory-name correspondence, and relative links across all seven skills (`confluence-docs-sync`, `generate-tests`, `github-review`, `manuscript-checker`, `pr`, `quality-gate`, `sync-wiki`).
+  - Executable permissions (`0755`) on bundled Python scripts and passing offline unit/repository validation tests.
+- **Not yet verified**:
+  - Official Antigravity CLI validation (`agy plugin validate --strict .` and `agy plugin validate --json .`) was **not** executed in this environment because the `agy` CLI is not installed here.
+  - Local Antigravity profile installation (`agy plugin install .` and `agy plugin list --json`) has not been executed.
+  - Official Agent Skills reference validator (`skills-ref validate`) has not been executed locally.
+  - Live external integrations (Atlassian MCP in `confluence-docs-sync`, GitHub PR/Wiki mutations in `github-review` and `sync-wiki`, and live Crossref API calls in `verify_refs.py`) have not been tested end-to-end against live services in offline unit tests.
+- **Requires external submission or approval**:
+  - Submission to the Google Antigravity Marketplace and external partner review/approval (run `agy plugin validate --strict .` and `agy plugin install .` locally first, then follow [Build Plugins](https://antigravity.google/docs/build-plugins)).
 
 ---
 
@@ -182,14 +184,23 @@ python3 -m unittest discover -s tests -v
 python3 -m unittest discover -s skills/manuscript-checker/tests -v
 ```
 
+Optional local validation against the official [Agent Skills reference validator (`skills-ref`)](https://github.com/agentskills/agentskills/tree/main/skills-ref) and Antigravity CLI:
+
+```bash
+agy plugin validate --strict .
+agy plugin validate --json .
+skills-ref validate ./skills/<skill-name>
+```
+
 ## License
 
-MIT License — see [`LICENSE`](LICENSE) for details. Copyright (c) 2026 Maksym Zavalniuk.
+MIT License — see [`LICENSE`](LICENSE) for original repository material (Copyright (c) 2026 Maksym Zavalniuk) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for third-party attributions and MIT license notices.
 
 ## Official References
 
 - [Agent Skills — Google Antigravity Docs](https://antigravity.google/docs/skills)
 - [Build Plugins — Google Antigravity Docs](https://antigravity.google/docs/build-plugins)
-- [Plugins CLI — Google Antigravity Docs](https://antigravity.google/docs/plugins?tab=cli)
+- [Plugins CLI — Google Antigravity Docs](https://antigravity.google/docs/cli/plugins/)
 - [Marketplace — Google Antigravity Docs](https://antigravity.google/docs/marketplace/)
+- [Agent Skills Open Specification](https://agentskills.io/specification)
 - [Agent Skills — Gemini CLI Docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/skills.md)

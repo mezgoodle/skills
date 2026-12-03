@@ -60,14 +60,15 @@ Strip leading reference numbers into a plain-text file (`refs.txt`, one referenc
 python3 scripts/verify_refs.py --help
 python3 scripts/verify_refs.py refs.txt
 ```
-- If `api.crossref.org` is unreachable (`NETWORK_ERROR`), use web search or `https://doi.org/<DOI>` as fallback. **Never mark a reference as verified from memory.**
+- If `api.crossref.org` is unreachable (`NETWORK_ERROR`), use web search or `https://doi.org/<DOI>` as fallback when available. **Never mark a reference as verified from memory, and never claim web verification was performed if it was not.**
 - Treat statuses strictly:
-  - `VERIFIED`: DOI resolves and title, authors, year, venue, volume, issue, and pages match.
-  - `METADATA_MISMATCH`: Work exists, but bibliographic fields differ — report exact Crossref values.
-  - `DOI_MISMATCH`: DOI resolves to a different work or returns 404 while the work exists under another DOI.
-  - `NOT_FOUND`: No trace in Crossref or web search (**Critical** — ask the author for the source).
-  - `NEEDS_MANUAL_REVIEW`: Bibliographic search match without a DOI (never treat a search result alone as proof), or Crossref `updated-by` / `update-to` notice requiring inspection. Distinguish **retractions**, **expressions of concern**, and **corrections/errata** — do not assume every update notice is a retraction.
+  - `VERIFIED`: DOI resolves and available bibliographic metadata (title, authors, year, venue, volume, issue, pages) matches.
+  - `METADATA_MISMATCH`: Work is convincingly matched (by DOI or strong bibliographic search match), but specific bibliographic fields differ — report exact Crossref values.
+  - `DOI_MISMATCH`: DOI resolves to an unrelated work or returns 404 while a matching work exists under another DOI.
+  - `NOT_FOUND`: No matching record found in Crossref (or returned candidates are unrelated). **Important:** `NOT_FOUND` in Crossref does **not** prove that a work does not exist (books, regional/Ukrainian journals, conference proceedings, preprints, and newer or older works may be absent from Crossref). If a source has no DOI and is `NOT_FOUND` in Crossref, perform additional verification (e.g., web search or publisher lookup) before concluding it is nonexistent.
+  - `NEEDS_MANUAL_REVIEW`: Bibliographic search match without a DOI (never auto-verified as `VERIFIED`), uncertain/ambiguous candidate matching, incomplete author comparison, or Crossref `updated-by` / `update-to` notice requiring inspection. Distinguish **retractions**, **expressions of concern**, and **corrections/errata** — do not assume every update notice is a retraction.
   - `UNVERIFIABLE`: Standards, datasheets, or web pages without DOIs; verify URLs and editions manually.
+  - `NETWORK_ERROR`: `api.crossref.org` unreachable or returned a transient/invalid response; retry or use web fallback when available.
 - **Relevance check**: Compare each cited work's abstract/snippet against the claim it supports. State explicitly when relevance was judged from the title only.
 
 ### 2.4 Figures, Tables & Equations
