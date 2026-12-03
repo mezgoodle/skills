@@ -70,6 +70,7 @@ class VerificationResult:
     pages: str | None = None
     mismatches: list[str] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
+    match_reasons: list[str] = field(default_factory=list)
     error: str | None = None
 
 
@@ -304,6 +305,148 @@ def _compare_metadata(ref: str, work: dict[str, Any]) -> tuple[list[str], float,
     return mismatches, (1.0 if title_in_ref else title_sim), authors_incomplete
 
 
+@dataclass
+class _CandidateEvaluation:
+    work: dict[str, Any]
+    score: float
+    title_score: float
+    first_author_matched: bool
+    year_matched: bool
+    venue_matched: bool
+    missing_core_metadata: bool
+    mismatches: list[str]
+    authors_incomplete: bool
+    reasons: list[str]
+
+
+def _score_candidate(ref: str, work: dict[str, Any]) -> _CandidateEvaluation:
+    """Score a Crossref candidate work against a raw reference string."""
+    ref_no_doi_url = URL_RE.sub(" ", DOI_RE.sub(" ", ref))
+    ref_norm = normalize_text(ref_no_doi_url)
+    ref_words = set(ref_norm.split())
+
+    title = (work.get("title") or [""])[0] or ""
+    title_norm = normalize_text(title)
+    reasons: list[str] = []
+
+    if title_norm and title_norm in ref_norm:
+        title_score = 1.0
+        reasons.append("exact title match")
+    elif title_norm:
+        title_words = [w for w in title_norm.split() if len(w) > 2] or title_norm.split()
+        token_recall = (
+            sum(1 for w in title_words if w in ref_words) / len(title_words)
+            if title_words
+            else 0.0
+        )
+        seq_sim = similarity(title, ref_no_doi_url)
+        title_score = max(seq_sim, token_recall * 0.90)
+        if title_score >= 0.45:
+            reasons.append(f"title similarity {title_score:.2f}")
+    else:
+        title_score = 0.0
+
+    authors = work.get("author") or []
+    author_families = [
+        str(a.get("family") or "").strip()
+        for a in authors
+        if isinstance(a, dict) and str(a.get("family") or "").strip()
+    ]
+    if author_families:
+        first_author_matched = normalize_text(author_families[0]) in ref_norm
+        matched_count = sum(1 for fam in author_families if normalize_text(fam) in ref_norm)
+        author_ratio = matched_count / len(author_families)
+        author_score = (0.7 if first_author_matched else 0.0) + (0.3 * author_ratio)
+        if first_author_matched:
+            reasons.append(f"first author '{author_families[0]}' matched")
+    else:
+        first_author_matched = False
+        author_score = 0.0
+
+    year = _extract_year(work)
+    ref_years = set(re.findall(r"\b(?:19|20)\d{2}\b", ref_no_doi_url))
+    year_matched = False
+    if year is not None:
+        if str(year) in ref_years:
+            year_score = 1.0
+            year_matched = True
+            reasons.append(f"year {year} matched")
+        elif ref_years:
+            year_score = -0.5
+        else:
+            year_score = 0.0
+    else:
+        year_score = 0.0
+
+    venue = (work.get("container-title") or [""])[0] or ""
+    short_venue = (work.get("short-container-title") or [""])[0] or ""
+    v_tokens = [t for t in normalize_text(venue).split() if len(t) > 2]
+    sv_tokens = [t for t in normalize_text(short_venue).split() if len(t) > 2]
+    venue_matched = False
+    if v_tokens or sv_tokens:
+        v_ratio = sum(1 for t in v_tokens if t in ref_words) / len(v_tokens) if v_tokens else 0.0
+        sv_ratio = sum(1 for t in sv_tokens if t in ref_words) / len(sv_tokens) if sv_tokens else 0.0
+        venue_score = max(v_ratio, sv_ratio)
+        if venue_score >= 0.4:
+            venue_matched = True
+            reasons.append(f"venue matched ({venue or short_venue})")
+    else:
+        venue_score = 0.0
+
+    mismatches, _, authors_incomplete = _compare_metadata(ref, work)
+    missing_core_metadata = not title_norm or not author_families or year is None
+
+    score = (
+        0.45 * title_score
+        + 0.30 * author_score
+        + 0.15 * year_score
+        + 0.10 * venue_score
+        - 0.02 * len(mismatches)
+    )
+    if work.get("DOI") and reasons:
+        reasons.append(f"candidate DOI {work['DOI']}")
+
+    return _CandidateEvaluation(
+        work=work,
+        score=score,
+        title_score=title_score,
+        first_author_matched=first_author_matched,
+        year_matched=year_matched,
+        venue_matched=venue_matched,
+        missing_core_metadata=missing_core_metadata,
+        mismatches=mismatches,
+        authors_incomplete=authors_incomplete,
+        reasons=reasons,
+    )
+
+
+def _select_best_candidate(
+    ref: str, items: list[dict[str, Any]]
+) -> tuple[_CandidateEvaluation | None, bool]:
+    """Evaluate and rank all Crossref candidates; return (best_or_none, is_ambiguous)."""
+    if not items:
+        return None, False
+    ranked = sorted(
+        (_score_candidate(ref, item) for item in items if isinstance(item, dict)),
+        key=lambda c: c.score,
+        reverse=True,
+    )
+    if not ranked:
+        return None, False
+    best = ranked[0]
+    # Reject clearly unrelated top candidates
+    if best.score < 0.40:
+        return None, False
+    if best.title_score < 0.45 and not (best.first_author_matched and best.title_score >= 0.35):
+        return None, False
+    is_ambiguous = (
+        len(ranked) > 1
+        and ranked[1].score >= 0.45
+        and (best.score - ranked[1].score) < 0.08
+    )
+    return best, is_ambiguous
+
+
 def verify_reference(
     index: int,
     ref: str,
@@ -313,6 +456,9 @@ def verify_reference(
     extracted_doi = extract_doi(ref)
     source = "none"
     work: dict[str, Any] | None = None
+    best_eval: _CandidateEvaluation | None = None
+    is_ambiguous = False
+    search_item_count = 0
 
     if extracted_doi:
         doi_url = f"{CROSSREF_BASE}/{urllib.parse.quote(extracted_doi, safe='')}"
@@ -335,27 +481,27 @@ def verify_reference(
                     extracted_doi=extracted_doi,
                     error=str(exc),
                 )
-            if items:
-                best = items[0]
-                mismatches, title_score, _ = _compare_metadata(ref, best)
-                if title_score >= 0.55 and len(mismatches) <= 2:
-                    return VerificationResult(
-                        index=index,
-                        raw_reference=ref,
-                        status=STATUS_DOI_MISMATCH,
-                        source="search",
-                        extracted_doi=extracted_doi,
-                        matched_doi=best.get("DOI"),
-                        title=(best.get("title") or [None])[0],
-                        first_author=(best.get("author") or [{}])[0].get("family"),
-                        year=_extract_year(best),
-                        venue=(best.get("container-title") or [None])[0],
-                        volume=best.get("volume"),
-                        issue=best.get("issue"),
-                        pages=best.get("page") or best.get("article-number"),
-                        mismatches=[f"DOI {extracted_doi} returned 404; possible DOI is {best.get('DOI')}"]
-                        + mismatches,
-                    )
+            best_eval, _ = _select_best_candidate(ref, items)
+            if best_eval is not None and best_eval.title_score >= 0.55 and len(best_eval.mismatches) <= 2:
+                best = best_eval.work
+                return VerificationResult(
+                    index=index,
+                    raw_reference=ref,
+                    status=STATUS_DOI_MISMATCH,
+                    source="search",
+                    extracted_doi=extracted_doi,
+                    matched_doi=best.get("DOI"),
+                    title=(best.get("title") or [None])[0],
+                    first_author=(best.get("author") or [{}])[0].get("family"),
+                    year=_extract_year(best),
+                    venue=(best.get("container-title") or [None])[0],
+                    volume=best.get("volume"),
+                    issue=best.get("issue"),
+                    pages=best.get("page") or best.get("article-number"),
+                    mismatches=[f"DOI {extracted_doi} returned 404; possible DOI is {best.get('DOI')}"]
+                    + best_eval.mismatches,
+                    match_reasons=best_eval.reasons,
+                )
             return VerificationResult(
                 index=index,
                 raw_reference=ref,
@@ -389,8 +535,10 @@ def verify_reference(
         try:
             msg = fetcher(search_url)
             items = msg.get("items") or []
+            search_item_count = len(items)
             source = "search"
-            work = items[0] if items else None
+            best_eval, is_ambiguous = _select_best_candidate(ref, items)
+            work = best_eval.work if best_eval is not None else None
         except CrossrefNetworkError as exc:
             return VerificationResult(
                 index=index,
@@ -402,12 +550,17 @@ def verify_reference(
 
     if not work:
         status = STATUS_UNVERIFIABLE if (URL_RE.search(ref) or STD_HINT_RE.search(ref)) else STATUS_NOT_FOUND
+        notice_msg = (
+            f"No sufficiently close Crossref match found among {search_item_count} candidate(s)"
+            if search_item_count > 0
+            else "No Crossref match found"
+        )
         return VerificationResult(
             index=index,
             raw_reference=ref,
             status=status,
             source=source,
-            notices=["No Crossref match found"],
+            notices=[notice_msg],
         )
 
     title = (work.get("title") or [""])[0] or ""
@@ -420,7 +573,15 @@ def verify_reference(
     pages = work.get("page") or work.get("article-number")
     matched_doi = work.get("DOI")
 
-    mismatches, title_score, authors_incomplete = _compare_metadata(ref, work)
+    if best_eval is not None:
+        mismatches = list(best_eval.mismatches)
+        title_score = best_eval.title_score
+        authors_incomplete = best_eval.authors_incomplete
+        match_reasons = list(best_eval.reasons)
+    else:
+        mismatches, title_score, authors_incomplete = _compare_metadata(ref, work)
+        match_reasons = [f"DOI {extracted_doi} resolved directly"] if extracted_doi else []
+
     notices, notice_requires_review = _classify_update_notices(work, title)
     if authors_incomplete:
         notices.append("Author list comparison incomplete (missing Crossref authors or 'et al.'); verify authors manually")
@@ -438,12 +599,20 @@ def verify_reference(
         else:
             status = STATUS_VERIFIED
     else:
-        # Never treat a bibliographic search result as definitive verification
+        # Never treat a bibliographic search result without a DOI as VERIFIED
+        assert best_eval is not None
+        uncertain = (
+            is_ambiguous
+            or best_eval.missing_core_metadata
+            or best_eval.score < 0.65
+            or (not best_eval.first_author_matched and title_score < 0.85)
+        )
         if notice_requires_review:
             status = STATUS_NEEDS_MANUAL_REVIEW
-        elif title_score < 0.45 and any(m.startswith("first author") for m in mismatches):
-            status = STATUS_NOT_FOUND
-            mismatches.append("Top Crossref search result did not match title or author")
+        elif uncertain:
+            status = STATUS_NEEDS_MANUAL_REVIEW
+            reason_note = "ambiguous/close candidates" if is_ambiguous else "incomplete or moderate candidate match"
+            notices.append(f"Uncertain Crossref search match ({reason_note}); verify manually")
         elif mismatches:
             status = STATUS_METADATA_MISMATCH
             notices.append("Matched via bibliographic search without DOI; verify manually")
@@ -467,6 +636,7 @@ def verify_reference(
         pages=pages,
         mismatches=mismatches,
         notices=notices,
+        match_reasons=match_reasons,
     )
 
 
@@ -536,6 +706,8 @@ def main(argv: list[str] | None = None) -> int:
             if r.matched_doi:
                 meta += f" doi:{r.matched_doi}"
             print(f"[{r.index}] {r.status} via {r.source}: {meta}")
+            if r.match_reasons:
+                print(f"      - REASONS: {'; '.join(r.match_reasons)}")
             for m in r.mismatches:
                 print(f"      - MISMATCH: {m}")
             for n in r.notices:

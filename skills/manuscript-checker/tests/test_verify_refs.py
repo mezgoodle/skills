@@ -205,6 +205,122 @@ class TestVerifyRefs(unittest.TestCase):
             self.assertEqual(msg["DOI"], SAMPLE_WORK["DOI"])
             self.assertEqual(calls["n"], 2)
 
+    def test_multiple_candidates_ranks_correct_below_wrong_first(self) -> None:
+        wrong_first = {
+            "DOI": "10.9999/WRONG.1",
+            "title": ["Unrelated Quantum Computing Survey"],
+            "author": [{"family": "Other"}],
+            "issued": {"date-parts": [[2018]]},
+            "container-title": ["Journal of Unrelated Studies"],
+        }
+        ref = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 72, no. 4, pp. 101-110, 2023."
+        )
+        res = vr.verify_reference(
+            1,
+            ref,
+            fetcher=lambda _url: {"items": [wrong_first, SAMPLE_WORK]},
+        )
+        self.assertEqual(res.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
+        self.assertEqual(res.matched_doi, SAMPLE_WORK["DOI"])
+        self.assertTrue(any("exact title match" in r for r in res.match_reasons))
+
+    def test_unrelated_top_candidate_is_not_found_not_metadata_mismatch(self) -> None:
+        unrelated = {
+            "DOI": "10.9999/UNRELATED.1",
+            "title": ["Completely Different Topic on Marine Biology"],
+            "author": [{"family": "Ocean"}],
+            "issued": {"date-parts": [[2010]]},
+            "container-title": ["Marine Ecology"],
+        }
+        ref = "A. Researcher, Novel Neural Architecture for Signal Denoising, IEEE Access, 2024."
+        res = vr.verify_reference(1, ref, fetcher=lambda _url: {"items": [unrelated]})
+        self.assertEqual(res.status, vr.STATUS_NOT_FOUND)
+        self.assertIsNone(res.matched_doi)
+
+    def test_similar_title_different_authors_is_manual_review(self) -> None:
+        other_author_work = {
+            "DOI": "10.1109/OTHER.2023.1",
+            "title": ["Precision Frequency Measurement Using Digital Signal Processing"],
+            "author": [{"family": "Johnson"}],
+            "issued": {"date-parts": [[2023]]},
+            "container-title": ["IEEE Transactions on Instrumentation and Measurement"],
+        }
+        ref = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., 2023."
+        )
+        res = vr.verify_reference(1, ref, fetcher=lambda _url: {"items": [other_author_work]})
+        self.assertEqual(res.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
+
+    def test_same_author_different_year_or_venue_ranking(self) -> None:
+        cand_2021 = {
+            "DOI": "10.1109/TIM.2021.111",
+            "title": ["Precision Frequency Measurement Using Digital Signal Processing"],
+            "author": [{"family": "Smith"}],
+            "issued": {"date-parts": [[2021]]},
+            "container-title": ["Sensors"],
+        }
+        cand_2023_right_venue = dict(SAMPLE_WORK)
+        ref = (
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, "
+            "IEEE Trans. Instrum. Meas., vol. 72, no. 4, pp. 101-110, 2023."
+        )
+        res = vr.verify_reference(
+            1,
+            ref,
+            fetcher=lambda _url: {"items": [cand_2021, cand_2023_right_venue]},
+        )
+        self.assertEqual(res.matched_doi, SAMPLE_WORK["DOI"])
+        self.assertEqual(res.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
+
+        # Same title, different venue when only wrong venue exists
+        res_diff_venue = vr.verify_reference(
+            1,
+            "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, IEEE Trans. Instrum. Meas., 2021.",
+            fetcher=lambda _url: {"items": [cand_2021]},
+        )
+        self.assertEqual(res_diff_venue.status, vr.STATUS_METADATA_MISMATCH)
+        self.assertTrue(any("venue" in m for m in res_diff_venue.mismatches))
+
+    def test_missing_metadata_and_uncertain_tie_return_manual_review(self) -> None:
+        incomplete_work = {
+            "DOI": "10.1109/INC.1",
+            "title": ["Precision Frequency Measurement Using Digital Signal Processing"],
+            # missing author and year
+        }
+        ref = "J. Smith, Precision Frequency Measurement Using Digital Signal Processing, 2023."
+        res_inc = vr.verify_reference(1, ref, fetcher=lambda _url: {"items": [incomplete_work]})
+        self.assertEqual(res_inc.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
+
+        # Close tie between two candidates
+        cand_a = {
+            "DOI": "10.1109/A.1",
+            "title": ["Precision Frequency Measurement Using Digital Signal Processing"],
+            "author": [{"family": "Smith"}],
+            "issued": {"date-parts": [[2023]]},
+            "container-title": ["Conference A"],
+        }
+        cand_b = {
+            "DOI": "10.1109/B.2",
+            "title": ["Precision Frequency Measurement Using Digital Signal Processing"],
+            "author": [{"family": "Smith"}],
+            "issued": {"date-parts": [[2023]]},
+            "container-title": ["Conference B"],
+        }
+        res_tie = vr.verify_reference(1, ref, fetcher=lambda _url: {"items": [cand_a, cand_b]})
+        self.assertEqual(res_tie.status, vr.STATUS_NEEDS_MANUAL_REVIEW)
+        self.assertTrue(any("ambiguous" in n for n in res_tie.notices))
+
+    def test_no_crossref_results_without_doi(self) -> None:
+        res = vr.verify_reference(
+            1,
+            "A. Author, Unknown Local Paper, 2024.",
+            fetcher=lambda _url: {"items": []},
+        )
+        self.assertEqual(res.status, vr.STATUS_NOT_FOUND)
+
 
 if __name__ == "__main__":
     unittest.main()

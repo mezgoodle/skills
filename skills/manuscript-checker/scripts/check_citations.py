@@ -61,13 +61,17 @@ def _snippet(text: str, start: int, end: int, radius: int = 25) -> str:
 
 def expand_bracket_inner(inner: str) -> tuple[list[int] | None, list[str]]:
     """Expand a bracket's inner text into citation numbers and syntax/range errors."""
+    if not re.search(r"\d", inner):
+        return None, []
     out: list[int] = []
     errors: list[str] = []
     parts = [p.strip() for p in re.split(r"[,;]", inner)]
     if any(p == "" for p in parts):
-        return None, []
+        errors.append("malformed citation syntax (empty item or trailing separator)")
 
     for part in parts:
+        if not part:
+            continue
         rm = RANGE_RE.match(part)
         if rm:
             a, b = int(rm.group(1)), int(rm.group(2))
@@ -88,9 +92,9 @@ def expand_bracket_inner(inner: str) -> tuple[list[int] | None, list[str]]:
                 continue
             out.append(n)
         else:
-            return None, []
+            errors.append(f"malformed citation syntax '{part}'")
 
-    return out, errors
+    return (out if out else None), errors
 
 
 def analyze_manuscript(text: str, style: str = "appearance") -> dict:
@@ -150,10 +154,11 @@ def analyze_manuscript(text: str, style: str = "appearance") -> dict:
         ctx = _snippet(body, cm.start(), cm.end())
 
         for err in range_errors:
+            code = "MALFORMED_CITATION" if err.startswith("malformed citation syntax") else "INVALID_CITATION_RANGE"
             issues.append(
                 Issue(
                     severity="MAJOR",
-                    code="INVALID_CITATION_RANGE",
+                    code=code,
                     message=f"{err} in {cm.group(0)}",
                     line=line_no,
                     context=ctx,

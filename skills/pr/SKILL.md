@@ -1,12 +1,17 @@
 ---
 name: pr
-description: "Use when writing a PR body."
+description: >-
+  Creates concise, evidence-driven pull request descriptions with summaries,
+  architecture diagrams, test evidence, and merge-risk analysis.
+  Use when drafting or revising a pull request body.
+license: MIT
 metadata:
-  credits:
-    skill: show-me
-    author: Dex Horthy
-    organisation: Humanlayer
-    url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
+  source-skill: show-me
+  source-author: Dex Horthy
+  source-organisation: HumanLayer
+  source-url: "https://github.com/humanlayer/skills/blob/main/plugins/show-me/skills/show-me/SKILL.md"
+  adapted-from-repo: "https://github.com/mattpocock/skills/blob/main/skills/engineering/pr/SKILL.md"
+  adapted-from-author: Matt Pocock
 ---
 
 Use this template for writing the PR body:
@@ -34,7 +39,7 @@ Use this template for writing the PR body:
 
 ## Sections
 
-Skip all preambles and keep prose brief. Use the user's domain language from `GLOSSARY.md`.
+Skip all preambles and keep prose brief. If `GLOSSARY.md` exists in the target project, use its domain terminology; otherwise follow terminology from the existing codebase, documentation, and user instructions (do not require users to create a glossary).
 
 ### Summary
 
